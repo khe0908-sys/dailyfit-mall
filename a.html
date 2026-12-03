@@ -123,68 +123,15 @@
 <body>
 <div id="app"></div>
 
+<script src="products.js"></script>
+<script src="fit-store.js"></script>
 <script>
 // ===================================================
 // 1. 상품 데이터 (실습용 가상 데이터)
 //    measure: 실측 사이즈(cm) / model: 모델 착용 정보
 //    sizeReview: 사이즈 후기 요약 / exchangeFree: 사이즈 교환 무료 여부
 // ===================================================
-const PRODUCTS = [
-  {
-    id: "denim", category: "하의", brand: "데일리핏 스탠다드", name: "와이드 데님 팬츠",
-    price: 49900, discount: 20, rating: 4.6, reviews: 128, shape: "pants", color: "#4A6A9A",
-    sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "있음" }, { size: "L", stock: "품절 임박" }],
-    measure: { cols: ["허리", "허벅지", "밑위", "총장"], rows: { S: [72, 31, 28, 100], M: [76, 32.5, 29, 101], L: [80, 34, 30, 102] } },
-    model: { height: 168, weight: 54, size: "M" },
-    sizeReview: { count: 128, small: 62, fit: 31, large: 7,
-      similar: [
-        { body: "165cm · 55kg", bought: "M", text: "허리가 살짝 작아요. 평소 M인데 L도 괜찮았을 듯해요." },
-        { body: "168cm · 53kg", bought: "M", text: "길이는 딱 좋고 허리는 조금 타이트해요." },
-        { body: "162cm · 52kg", bought: "L", text: "한 치수 크게 샀더니 편하게 맞아요." }
-      ] },
-    exchangeFree: true
-  },
-  {
-    id: "tee", category: "상의", brand: "데일리핏 스탠다드", name: "베이직 반팔 티셔츠",
-    price: 19900, discount: 10, rating: 4.7, reviews: 312, shape: "tee", color: "#F4F1EA",
-    sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "있음" }, { size: "L", stock: "있음" }],
-    measure: { cols: ["어깨", "가슴", "총장"], rows: { S: [44, 50, 66], M: [46, 53, 68], L: [48, 56, 70] } },
-    model: null,
-    sizeReview: { count: 96, small: 12, fit: 80, large: 8, similar: [] },
-    exchangeFree: true
-  },
-  {
-    id: "shirt", category: "상의", brand: "데일리핏", name: "오버핏 린넨 셔츠",
-    price: 39900, discount: 15, rating: 4.5, reviews: 64, shape: "shirt", color: "#D9E2EC",
-    sizes: [{ size: "M", stock: "있음" }, { size: "L", stock: "있음" }],
-    measure: null, model: { height: 172, weight: 56, size: "M" },
-    sizeReview: { count: 14, small: 20, fit: 70, large: 10, similar: [] },
-    exchangeFree: true
-  },
-  {
-    id: "cardigan", category: "아우터", brand: "데일리핏", name: "울 블렌드 니트 가디건",
-    price: 59900, discount: 25, rating: 4.8, reviews: 87, shape: "cardigan", color: "#B9A48A",
-    sizes: [{ size: "FREE", stock: "있음" }],
-    measure: { cols: ["어깨", "가슴", "총장"], rows: { FREE: [50, 58, 64] } }, model: { height: 166, weight: 50, size: "FREE" },
-    sizeReview: { count: 87, small: 5, fit: 85, large: 10, similar: [] },
-    exchangeFree: false
-  },
-  {
-    id: "skirt", category: "하의", brand: "데일리핏", name: "코튼 롱 스커트",
-    price: 34900, discount: 0, rating: 4.4, reviews: 41, shape: "skirt", color: "#2F3A2F",
-    sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "품절" }],
-    measure: null, model: null,
-    sizeReview: { count: 41, small: 30, fit: 60, large: 10, similar: [] },
-    exchangeFree: true
-  },
-  {
-    id: "bag", category: "가방", brand: "데일리핏 데일리", name: "캔버스 숄더백",
-    price: 29900, discount: 30, rating: 4.6, reviews: 205, shape: "bag", color: "#E3D7C1",
-    sizes: [{ size: "ONE SIZE", stock: "있음" }],
-    measure: null, model: null, sizeReview: null,
-    exchangeFree: false
-  }
-];
+
 
 // ===================================================
 // 2. 화면 상태
@@ -206,7 +153,17 @@ const state = {
 // ===================================================
 const won = (n) => n.toLocaleString("ko-KR") + "원";
 const salePrice = (p) => Math.round(p.price * (100 - p.discount) / 100 / 100) * 100;
-const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
+const findProduct = (id) => {
+  const p = PRODUCTS.find(p => p.id === id);
+  if (!p) return p;
+  const d = approvedFit(p);
+  if (!d) return p;
+  const parts = FitStore.parts.filter(f => d.parts[f.key].enabled);
+  return { ...p, name: FitStore.escape(d.name), measure: parts.length ? {
+    cols: parts.map(f => f.label + ' 단면'),
+    rows: Object.fromEntries(p.sizes.map(s => [s.size, parts.map(f => FitStore.normalized(d, f.key, s.size))]))
+  } : p.measure };
+};
 const cartCount = () => state.cart.reduce((s, i) => s + i.qty, 0);
 
 function go(page, productId) {
@@ -255,7 +212,7 @@ function topBar(withBack) {
 // ===================================================
 function HomePage() {
   const cats = ["전체", "상의", "하의", "아우터", "가방"];
-  const list = PRODUCTS.filter((p) => state.category === "전체" || p.category === state.category);
+  const list = PRODUCTS.filter((p) => state.category === "전체" || p.category === state.category).map(p => findProduct(p.id));
   return `${topBar(false)}
     <div class="banner"><b>데일리 베이직 위크</b><span>매일 입기 좋은 기본템 최대 30% 할인</span></div>
     <div class="chips">${cats.map((c) => `<button class="chip ${c === state.category ? "on" : ""}" onclick="state.category='${c}'; render()">${c}</button>`).join("")}</div>
@@ -341,17 +298,19 @@ function addToCart(buyNow) {
 }
 
 
-// 추천 정책은 MD 검토 전 임시 기준. 원본 상품 데이터는 변경하지 않는다.
-// 허리는 등록값을 둘레로 해석하여 단면으로 환산한다. 엉덩이는 데이터가 없어 제외한다.
-const FIT_POLICY = [
-  { key: 'waist', col: '허리', label: '허리 단면 (cm)', divisor: 2, min: 20, max: 70, weight: 0.65, tolerance: 2, guide: '단추와 지퍼를 잠그고 평평하게 놓은 뒤 허리 밴드의 왼쪽 끝부터 오른쪽 끝까지 재주세요.' },
-  { key: 'thigh', col: '허벅지', label: '허벅지 단면 (cm)', divisor: 1, min: 15, max: 50, weight: 0.35, tolerance: 1.5, guide: '청바지를 평평하게 놓고 가랑이 바로 아래에서 다리 한쪽의 가로 너비를 재주세요.' }
-];
+// Only the last approved snapshot is eligible for customer comparison.
+function approvedFit(p) {
+  try { return p ? FitStore.published(p.id) : null; }
+  catch { return null; } // A storage failure must not enable an unreviewed policy.
+}
 function fitFields(p) {
-  if (!p || p.id !== 'denim' || !p.measure) return [];
-  return FIT_POLICY.filter(f => p.measure.cols.includes(f.col) && p.sizes.every(s => {
-    const row = p.measure.rows[s.size];
-    return row && Number.isFinite(row[p.measure.cols.indexOf(f.col)]) && row[p.measure.cols.indexOf(f.col)] > 0;
+  const d = approvedFit(p);
+  if (!d) return [];
+  return FitStore.parts.filter(f => d.parts[f.key].enabled).map(f => ({
+    key: f.key, col: f.label, label: f.label + ' 단면 (cm)', min: 1, max: 200,
+    weight: Number(d.parts[f.key].weight) / 100, tolerance: Number(d.parts[f.key].tolerance),
+    guide: FitStore.escape(d.parts[f.key].guide),
+    values: Object.fromEntries(p.sizes.map(s => [s.size, FitStore.normalized(d, f.key, s.size)]))
   }));
 }
 // 페이지 메모리에서만 기록. 개인정보/입력 치수는 기록하거나 전송하지 않는다.
@@ -362,6 +321,7 @@ function fitEvent(name, data = {}) {
   window.dispatchEvent(new CustomEvent('dailyfit:analytics', { detail: event }));
 }
 function openFit() {
+  if (!fitFields(findProduct(state.productId)).length) return;
   if (!state.fit) state.fit = { values: {}, errors: {}, started: false, result: null };
   state.fit.view = 'input';
   fitEvent('size_recommend_click');
@@ -385,6 +345,8 @@ function updateFit(key, value) {
 function calculateFit(event) {
   event.preventDefault();
   const p = findProduct(state.productId), fields = fitFields(p), fit = state.fit;
+  const policy = approvedFit(p);
+  if (!fields.length || !policy) { state.fit = null; render(); return; }
   fit.errors = {};
   for (const f of fields) {
     const raw = fit.values[f.key] || '';
@@ -399,15 +361,15 @@ function calculateFit(event) {
   }
   const rows = p.sizes.map(size => {
     const differences = fields.map(f => {
-      const value = p.measure.rows[size.size][p.measure.cols.indexOf(f.col)] / f.divisor;
+      const value = f.values[size.size];
       return { ...f, value, input: Number(fit.values[f.key]), diff: value - Number(fit.values[f.key]) };
     });
     const score = differences.reduce((sum, f) => sum + f.weight * Math.abs(f.diff) / f.tolerance, 0) / fields.reduce((sum,f) => sum + f.weight, 0);
-    return { size: size.size, stock: size.stock, differences, score, suitable: differences.every(f => Math.abs(f.diff) <= f.tolerance * 2) };
+    return { size: size.size, stock: size.stock, differences, score, suitable: differences.every(f => Math.abs(f.diff) <= f.tolerance * Number(policy.rejectMultiplier)) };
   }).sort((a,b) => a.score - b.score);
   const candidates = rows.filter(r => r.stock !== '품절' && r.suitable);
   const best = candidates[0];
-  fit.result = { rows, best: best?.size || null, similar: best ? candidates.filter(r => r.size !== best.size && r.score - best.score <= 0.2).map(r => r.size) : [] };
+  fit.result = { rows, best: best?.size || null, similar: best ? candidates.filter(r => r.size !== best.size && r.score - best.score <= Number(policy.similar)).map(r => r.size) : [] };
   fit.view = 'result';
   fitEvent('size_input_complete');
   fitEvent('size_recommend_result', { size: fit.result.best });
@@ -415,6 +377,9 @@ function calculateFit(event) {
   document.getElementById('fit-heading')?.focus();
 }
 function selectFitSize() {
+  refreshApproval();
+  if (!state.fit) return;
+  if (!fitFields(findProduct(state.productId)).length) { state.fit = null; render(); return; }
   const size = state.fit.result?.best;
   if (!size || !findProduct(state.productId).sizes.some(s => s.size === size && s.stock !== '품절')) return;
   state.selectedSize = size;
@@ -431,9 +396,9 @@ function FitSheet(p) {
   const best = result?.rows.find(r => r.size === result.best);
   return `<div class="dim" onclick="returnToSizes()"></div><section class="sheet fit-sheet" role="dialog" aria-modal="true" aria-labelledby="fit-heading" onkeydown="fitKeys(event)">
     <div class="handle"></div><div class="sheet-head"><h2 id="fit-heading" tabindex="-1">${fit.view === 'input' ? '내 청바지와 비교하기' : '추천 결과'}</h2><button class="fit-close" onclick="returnToSizes()">사이즈 선택으로 돌아가기</button></div>
-    ${fit.view === 'input' ? `<p class="fit-note">평소 잘 맞는 청바지를 평평하게 놓고 단면을 cm로 입력해주세요.</p><form onsubmit="calculateFit(event)" novalidate>${fields.map(f => `<label class="fit-field" for="fit-${f.key}">${f.label}<small id="fit-guide-${f.key}">${f.guide} 입력 범위: ${f.min}~${f.max}cm.</small><input id="fit-${f.key}" name="${f.key}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="0.01" required value="${/^\d*(\.\d*)?$/.test(fit.values[f.key] || '') ? (fit.values[f.key] || '') : ''}" aria-describedby="fit-guide-${f.key} fit-error-${f.key}" ${fit.errors[f.key] ? 'aria-invalid="true"' : ''} oninput="updateFit('${f.key}', this.value)"><span class="fit-error" id="fit-error-${f.key}" role="alert">${fit.errors[f.key] || ''}</span></label>`).join('')}<button class="btn" type="submit">추천 사이즈 확인하기</button></form>` : `<div class="fit-result"><h3>${best ? `추천 사이즈 ${best.size}` : '추천할 수 있는 사이즈가 없어요'}</h3><p class="fit-note">${best ? '허리와 허벅지 차이를 함께 비교해 가장 가까운 구매 가능한 사이즈예요.' : '입력한 치수와 충분히 유사한 사이즈가 없어요. 아래 사이즈별 실측표를 직접 확인해주세요.'}</p>${result.similar.length ? `<p class="fit-note">${result.similar.join(', ')} 사이즈도 비슷해요. 아래 차이를 비교해 선택해주세요.</p>` : ''}</div>${best ? FitTable(best) : ''}${best?.differences.filter(f => Math.abs(f.diff) > f.tolerance).map(f => `<p class="fit-error">${f.col} 단면이 기존 청바지보다 ${fitNumber(Math.abs(f.diff))}cm ${f.diff > 0 ? '커요' : '작아요'}. 차이를 확인해주세요.</p>`).join('') || ''}<details ${best ? '' : 'open'}><summary>다른 사이즈와 비교하기</summary>${result.rows.filter(r => r.size !== best?.size).map(FitTable).join('')}</details>${best ? `<button class="btn" onclick="selectFitSize()">${best.size} 사이즈 선택하기</button>` : ''}<button class="btn line" onclick="state.fit.view='input'; render(); document.querySelector('.fit-field input').focus()">실측값 다시 입력하기</button>`}
-    <p class="fit-note">상품의 허리 실측은 둘레로 해석해 2로 나눈 단면값으로 비교합니다. 허벅지는 등록된 실측값 그대로 비교합니다.</p>
-    <details><summary>추천 기준 안내</summary><p class="fit-note">임시 기준: 허리 65%·허벅지 35%, 기준 차이는 각각 2cm·1.5cm입니다. 기준 대비 차이를 합산하며, 어느 한 부위라도 기준의 2배를 넘으면 추천하지 않습니다. 점수 차이 0.2 이내는 비슷한 사이즈로 안내합니다. 실제 추천 기준은 MD 검토 후 확정됩니다.</p></details>
+    ${fit.view === 'input' ? `<p class="fit-note">평소 잘 맞는 청바지를 평평하게 놓고 단면을 cm로 입력해주세요.</p><form onsubmit="calculateFit(event)" novalidate>${fields.map(f => `<label class="fit-field" for="fit-${f.key}">${f.label}<small id="fit-guide-${f.key}">${f.guide} 입력 범위: ${f.min}~${f.max}cm.</small><input id="fit-${f.key}" name="${f.key}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="0.01" required value="${/^\d*(\.\d*)?$/.test(fit.values[f.key] || '') ? (fit.values[f.key] || '') : ''}" aria-describedby="fit-guide-${f.key} fit-error-${f.key}" ${fit.errors[f.key] ? 'aria-invalid="true"' : ''} oninput="updateFit('${f.key}', this.value)"><span class="fit-error" id="fit-error-${f.key}" role="alert">${fit.errors[f.key] || ''}</span></label>`).join('')}<button class="btn" type="submit">추천 사이즈 확인하기</button></form>` : `<div class="fit-result"><h3>${best ? `추천 사이즈 ${best.size}` : '추천할 수 있는 사이즈가 없어요'}</h3><p class="fit-note">${best ? '승인된 비교 부위의 차이를 반영한 가장 가까운 구매 가능한 사이즈예요.' : '입력한 치수와 충분히 유사한 사이즈가 없어요. 아래 사이즈별 실측표를 직접 확인해주세요.'}</p>${result.similar.length ? `<p class="fit-note">${result.similar.join(', ')} 사이즈도 비슷해요. 아래 차이를 비교해 선택해주세요.</p>` : ''}</div>${best ? FitTable(best) : ''}${best?.differences.filter(f => Math.abs(f.diff) > f.tolerance).map(f => `<p class="fit-error">${f.col} 단면이 기존 청바지보다 ${fitNumber(Math.abs(f.diff))}cm ${f.diff > 0 ? '커요' : '작아요'}. 차이를 확인해주세요.</p>`).join('') || ''}<details ${best ? '' : 'open'}><summary>다른 사이즈와 비교하기</summary>${result.rows.filter(r => r.size !== best?.size).map(FitTable).join('')}</details>${best ? `<button class="btn" onclick="selectFitSize()">${best.size} 사이즈 선택하기</button>` : ''}<button class="btn line" onclick="state.fit.view='input'; render(); document.querySelector('.fit-field input').focus()">실측값 다시 입력하기</button>`}
+    <p class="fit-note">모든 비교값은 단면(cm) 기준입니다. ${fields.some(f => f.key === 'waist') && approvedFit(p).waistMode === 'circumference' ? '허리는 승인된 둘레 실측을 2로 나누어 비교합니다.' : ''}</p>
+    <details><summary>추천 기준 안내</summary><p class="fit-note">${fields.map(f => `${f.col} ${fitNumber(f.weight * 100)}% · 허용 오차 ${fitNumber(f.tolerance)}cm`).join(', ')}. 기준 대비 차이를 가중 합산하며, 어느 한 부위라도 허용 오차의 ${FitStore.escape(approvedFit(p).rejectMultiplier)}배를 넘으면 추천하지 않습니다. 점수 차이 ${FitStore.escape(approvedFit(p).similar)} 이내는 비슷한 사이즈로 안내합니다.</p></details>
     <p class="fit-note">추천 결과는 사이즈 선택을 돕는 참고 정보이며 착용 결과를 보장하지 않습니다. 원단의 신축성, 핏, 측정 방법에 따라 차이가 있을 수 있어요. 입력값은 이 상품을 보는 동안만 유지됩니다.</p>
   </section>`;
 }
@@ -484,6 +449,8 @@ function DonePage() {
 // 9. 화면 그리기
 // ===================================================
 function render() {
+  approvalToken = JSON.stringify(approvedFit(findProduct(state.productId)));
+  if (state.fit?.view && !fitFields(findProduct(state.productId)).length) state.fit = null;
   const pages = { home: HomePage, detail: DetailPage, cart: CartPage, done: DonePage };
   document.getElementById("app").innerHTML = pages[state.page]();
   if (state.page === 'detail' && state.sheetOpen && state.fit?.view) {
@@ -492,6 +459,20 @@ function render() {
     }
   }
 }
+let approvalToken = '';
+function refreshApproval() {
+  const token = JSON.stringify(approvedFit(findProduct(state.productId)));
+  if (token !== approvalToken) {
+    approvalToken = token;
+    state.fit = null;
+    render();
+  }
+}
+window.addEventListener('storage', event => { if (event.key === FitStore.KEY) refreshApproval(); });
+window.addEventListener('focus', refreshApproval);
+window.addEventListener('pageshow', refreshApproval);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshApproval(); });
+setInterval(refreshApproval, 1000); // Also handle exposure boundaries while the page stays open.
 render();
 </script>
 </body>
