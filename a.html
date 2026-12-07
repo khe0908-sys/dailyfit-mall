@@ -109,6 +109,11 @@
   .fit-field small { display: block; font-size: 12px; line-height: 1.6; font-weight: 400; color: #666; margin: 6px 0; }
   .fit-field input { width: 100%; min-height: 48px; padding: 12px; border: 1px solid #999; border-radius: 8px; font: inherit; }
   .fit-field input:focus { outline: 2px solid #263F66; outline-offset: 2px; }
+  .fit-measure { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 8px; }
+  .fit-measure svg { display: block; width: 112px; height: 140px; background: #F3F6FA; border-radius: 10px; }
+  .fit-measure small { margin-top: 0; }
+  .fit-measure strong { display: block; font-size: 11px; color: #263F66; margin-bottom: 8px; }
+  @media (max-width: 350px) { .fit-measure { grid-template-columns: 88px minmax(0, 1fr); gap: 8px; } .fit-measure svg { width: 88px; height: 125px; } }
   .fit-error { color: #B42318; font-size: 13px; margin-top: 6px; }
   .fit-result { padding: 16px; margin: 12px 0; border-radius: 12px; background: #F3F6FA; }
   .fit-result h3 { margin-bottom: 8px; }
@@ -315,11 +320,35 @@ function fitFields(p) {
 }
 // 페이지 메모리에서만 기록. 개인정보/입력 치수는 기록하거나 전송하지 않는다.
 window.dailyfitEvents = [];
+const fitPageId = crypto.randomUUID();
+const fitGuideVariant = new URLSearchParams(location.search).get('fitGuide') === 'text' ? 'text' : 'illustration';
+const fitExposures = new Set();
+let fitEntryObserver;
 function fitEvent(name, data = {}) {
-  const event = { event: name, product_id: state.productId, ...data, timestamp: Date.now() };
+  const event = { event: name, page_id: fitPageId, product_id: state.productId,
+    device: matchMedia('(max-width: 767px)').matches ? 'mobile' : 'desktop',
+    guide_variant: fitGuideVariant, ...data, timestamp: Date.now() };
   window.dailyfitEvents.push(event);
   window.dispatchEvent(new CustomEvent('dailyfit:analytics', { detail: event }));
 }
+// Count a visible button once per product/device in this page visit, not every render.
+function observeFitEntry() {
+  fitEntryObserver?.disconnect();
+  const button = document.getElementById('fit-entry');
+  if (!button) return;
+  fitEntryObserver = new IntersectionObserver(entries => {
+    if (document.hidden) return;
+    for (const entry of entries) {
+      const key = state.productId + ':' + (matchMedia('(max-width: 767px)').matches ? 'mobile' : 'desktop');
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.5 && !fitExposures.has(key)) {
+        fitExposures.add(key);
+        fitEvent('size_recommend_view');
+      }
+    }
+  }, {threshold: 0.5});
+  fitEntryObserver.observe(button);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) observeFitEntry(); });
 function openFit() {
   if (!fitFields(findProduct(state.productId)).length) return;
   if (!state.fit) state.fit = { values: {}, errors: {}, started: false, result: null };
@@ -355,6 +384,7 @@ function calculateFit(event) {
       fit.errors[f.key] = `${f.min}~${f.max}cm 사이의 숫자를 소수점 둘째 자리까지 입력해주세요.`;
   }
   if (Object.keys(fit.errors).length) {
+    fitEvent('size_input_error', { fields: Object.keys(fit.errors) });
     render();
     document.getElementById('fit-' + Object.keys(fit.errors)[0])?.focus();
     return;
@@ -391,12 +421,26 @@ const fitNumber = n => Number(n.toFixed(2)).toLocaleString('ko-KR');
 function FitTable(row) {
   return `<div class="fit-scroll"><table class="fit-table"><caption>${row.size} 사이즈${row.stock === '품절' ? ' · 품절' : ''}</caption><thead><tr><th scope="col">비교 항목</th><th scope="col">기존 청바지</th><th scope="col">판매 상품 ${row.size}</th><th scope="col">차이</th></tr></thead><tbody>${row.differences.map(f => `<tr><th scope="row">${f.col} 단면</th><td>${fitNumber(f.input)}cm</td><td>${fitNumber(f.value)}cm</td><td>${f.diff > 0 ? '+' : ''}${fitNumber(f.diff)}cm</td></tr>`).join('')}</tbody></table></div>`;
 }
+function FitMeasurement(f) {
+  const input = `<input id="fit-${f.key}" name="${f.key}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="0.01" required value="${/^\d*(\.\d*)?$/.test(state.fit.values[f.key] || '') ? (state.fit.values[f.key] || '') : ''}" aria-describedby="fit-guide-${f.key} fit-error-${f.key}" ${state.fit.errors[f.key] ? 'aria-invalid="true"' : ''} oninput="updateFit('${f.key}', this.value)">`;
+  const illustrated = fitGuideVariant === 'illustration' && ['waist', 'thigh'].includes(f.key);
+  const waist = f.key === 'waist';
+  const description = waist ? '단추와 지퍼를 잠근 청바지를 펼쳐 허리 밴드 양 끝을 가로로 측정' : '펼친 청바지의 가랑이 바로 아래에서 다리 한쪽의 너비를 가로로 측정';
+  const diagram = illustrated ? `<svg viewBox="0 0 112 140" role="img" aria-label="${description}">
+    <path d="M27 19 H85 L88 49 L99 119 H65 L56 61 L47 119 H13 L24 49 Z" fill="#DCE6F2" stroke="#526C8D" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M26 29 H86 M56 20 V51 M34 30 Q35 43 25 44 M78 30 Q77 43 87 44" fill="none" stroke="#90A5BE" stroke-width="1.2"/>
+    <circle cx="56" cy="24" r="1.5" fill="#526C8D"/>
+    <path d="${waist ? 'M27 16 V32 M85 16 V32 M27 24 H85 M32 20 L27 24 L32 28 M80 20 L85 24 L80 28' : 'M23 51 V65 M55 51 V65 M23 58 H55 M28 54 L23 58 L28 62 M50 54 L55 58 L50 62'}" fill="none" stroke="#245BC3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="56" y="134" text-anchor="middle" font-size="10" fill="#263F66">${waist ? '허리 밴드 양 끝' : '가랑이 바로 아래'}</text>
+  </svg>` : '';
+  return `<label class="fit-field" for="fit-${f.key}">${f.label}<span ${illustrated ? 'class="fit-measure"' : ''}>${diagram}<span><small id="fit-guide-${f.key}">${f.guide} 입력 범위: ${f.min}~${f.max}cm.</small>${illustrated ? `<strong>${waist ? '둘레가 아닌 단면 너비' : '다리 한쪽의 단면 너비'}</strong>` : ''}${input}<span class="fit-error" id="fit-error-${f.key}" role="alert">${state.fit.errors[f.key] || ''}</span></span></span></label>`;
+}
 function FitSheet(p) {
   const fit = state.fit, fields = fitFields(p), result = fit.result;
   const best = result?.rows.find(r => r.size === result.best);
   return `<div class="dim" onclick="returnToSizes()"></div><section class="sheet fit-sheet" role="dialog" aria-modal="true" aria-labelledby="fit-heading" onkeydown="fitKeys(event)">
     <div class="handle"></div><div class="sheet-head"><h2 id="fit-heading" tabindex="-1">${fit.view === 'input' ? '내 청바지와 비교하기' : '추천 결과'}</h2><button class="fit-close" onclick="returnToSizes()">사이즈 선택으로 돌아가기</button></div>
-    ${fit.view === 'input' ? `<p class="fit-note">평소 잘 맞는 청바지를 평평하게 놓고 단면을 cm로 입력해주세요.</p><form onsubmit="calculateFit(event)" novalidate>${fields.map(f => `<label class="fit-field" for="fit-${f.key}">${f.label}<small id="fit-guide-${f.key}">${f.guide} 입력 범위: ${f.min}~${f.max}cm.</small><input id="fit-${f.key}" name="${f.key}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="0.01" required value="${/^\d*(\.\d*)?$/.test(fit.values[f.key] || '') ? (fit.values[f.key] || '') : ''}" aria-describedby="fit-guide-${f.key} fit-error-${f.key}" ${fit.errors[f.key] ? 'aria-invalid="true"' : ''} oninput="updateFit('${f.key}', this.value)"><span class="fit-error" id="fit-error-${f.key}" role="alert">${fit.errors[f.key] || ''}</span></label>`).join('')}<button class="btn" type="submit">추천 사이즈 확인하기</button></form>` : `<div class="fit-result"><h3>${best ? `추천 사이즈 ${best.size}` : '추천할 수 있는 사이즈가 없어요'}</h3><p class="fit-note">${best ? '승인된 비교 부위의 차이를 반영한 가장 가까운 구매 가능한 사이즈예요.' : '입력한 치수와 충분히 유사한 사이즈가 없어요. 아래 사이즈별 실측표를 직접 확인해주세요.'}</p>${result.similar.length ? `<p class="fit-note">${result.similar.join(', ')} 사이즈도 비슷해요. 아래 차이를 비교해 선택해주세요.</p>` : ''}</div>${best ? FitTable(best) : ''}${best?.differences.filter(f => Math.abs(f.diff) > f.tolerance).map(f => `<p class="fit-error">${f.col} 단면이 기존 청바지보다 ${fitNumber(Math.abs(f.diff))}cm ${f.diff > 0 ? '커요' : '작아요'}. 차이를 확인해주세요.</p>`).join('') || ''}<details ${best ? '' : 'open'}><summary>다른 사이즈와 비교하기</summary>${result.rows.filter(r => r.size !== best?.size).map(FitTable).join('')}</details>${best ? `<button class="btn" onclick="selectFitSize()">${best.size} 사이즈 선택하기</button>` : ''}<button class="btn line" onclick="state.fit.view='input'; render(); document.querySelector('.fit-field input').focus()">실측값 다시 입력하기</button>`}
+    ${fit.view === 'input' ? `<p class="fit-note">평소 잘 맞는 청바지를 평평하게 놓고 단면을 cm로 입력해주세요.</p><form onsubmit="calculateFit(event)" novalidate>${fields.map(FitMeasurement).join('')}<button class="btn" type="submit">추천 사이즈 확인하기</button></form>` : `<div class="fit-result"><h3>${best ? `추천 사이즈 ${best.size}` : '추천할 수 있는 사이즈가 없어요'}</h3><p class="fit-note">${best ? '승인된 비교 부위의 차이를 반영한 가장 가까운 구매 가능한 사이즈예요.' : '입력한 치수와 충분히 유사한 사이즈가 없어요. 아래 사이즈별 실측표를 직접 확인해주세요.'}</p>${result.similar.length ? `<p class="fit-note">${result.similar.join(', ')} 사이즈도 비슷해요. 아래 차이를 비교해 선택해주세요.</p>` : ''}</div>${best ? FitTable(best) : ''}${best?.differences.filter(f => Math.abs(f.diff) > f.tolerance).map(f => `<p class="fit-error">${f.col} 단면이 기존 청바지보다 ${fitNumber(Math.abs(f.diff))}cm ${f.diff > 0 ? '커요' : '작아요'}. 차이를 확인해주세요.</p>`).join('') || ''}<details ${best ? '' : 'open'}><summary>다른 사이즈와 비교하기</summary>${result.rows.filter(r => r.size !== best?.size).map(FitTable).join('')}</details>${best ? `<button class="btn" onclick="selectFitSize()">${best.size} 사이즈 선택하기</button>` : ''}<button class="btn line" onclick="state.fit.view='input'; render(); document.querySelector('.fit-field input').focus()">실측값 다시 입력하기</button>`}
     <p class="fit-note">모든 비교값은 단면(cm) 기준입니다. ${fields.some(f => f.key === 'waist') && approvedFit(p).waistMode === 'circumference' ? '허리는 승인된 둘레 실측을 2로 나누어 비교합니다.' : ''}</p>
     <details><summary>추천 기준 안내</summary><p class="fit-note">${fields.map(f => `${f.col} ${fitNumber(f.weight * 100)}% · 허용 오차 ${fitNumber(f.tolerance)}cm`).join(', ')}. 기준 대비 차이를 가중 합산하며, 어느 한 부위라도 허용 오차의 ${FitStore.escape(approvedFit(p).rejectMultiplier)}배를 넘으면 추천하지 않습니다. 점수 차이 ${FitStore.escape(approvedFit(p).similar)} 이내는 비슷한 사이즈로 안내합니다.</p></details>
     <p class="fit-note">추천 결과는 사이즈 선택을 돕는 참고 정보이며 착용 결과를 보장하지 않습니다. 원단의 신축성, 핏, 측정 방법에 따라 차이가 있을 수 있어요. 입력값은 이 상품을 보는 동안만 유지됩니다.</p>
@@ -453,6 +497,7 @@ function render() {
   if (state.fit?.view && !fitFields(findProduct(state.productId)).length) state.fit = null;
   const pages = { home: HomePage, detail: DetailPage, cart: CartPage, done: DonePage };
   document.getElementById("app").innerHTML = pages[state.page]();
+  observeFitEntry();
   if (state.page === 'detail' && state.sheetOpen && state.fit?.view) {
     for (const element of document.getElementById('app').children) {
       if (!element.matches('.fit-sheet, .dim')) element.inert = true;
