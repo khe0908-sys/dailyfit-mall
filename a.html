@@ -128,8 +128,8 @@
 <body>
 <div id="app"></div>
 
-<script src="products.js"></script>
-<script src="fit-store.js"></script>
+<script src="products.js?v=20261208-demo2"></script>
+<script src="fit-store.js?v=20261208-demo2"></script>
 <script>
 // ===================================================
 // 1. 상품 데이터 (실습용 가상 데이터)
@@ -141,6 +141,7 @@
 // ===================================================
 // 2. 화면 상태
 // ===================================================
+const localPreview = new URLSearchParams(location.search).get('preview') === 'local';
 const state = {
   page: "home",          // home | detail | cart | done
   productId: null,
@@ -303,9 +304,9 @@ function addToCart(buyNow) {
 }
 
 
-// Only the last approved snapshot is eligible for customer comparison.
+// Public sharing uses the bundled demo. Admin preview uses local approvals.
 function approvedFit(p) {
-  try { return p ? FitStore.published(p.id) : null; }
+  try { return p ? (localPreview ? FitStore.published(p.id) : FitStore.demoPublished(p.id)) : null; }
   catch { return null; } // A storage failure must not enable an unreviewed policy.
 }
 function fitFields(p) {

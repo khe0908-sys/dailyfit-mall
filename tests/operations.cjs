@@ -6,7 +6,7 @@ try {
 const context = await browser.newContext({timezoneId:'Asia/Seoul', viewport:{width:1440,height:1000}});
 const admin = await context.newPage(), shop = await context.newPage();
 const errors=[]; for (const p of [admin,shop]) p.on('pageerror',e=>errors.push(e.message));
-const goShop = async () => { await shop.goto('http://127.0.0.1:3000/a.html'); await shop.evaluate(()=>{go('detail','denim');openSheet();}); };
+const goShop = async () => { await shop.goto('http://127.0.0.1:3000/a.html?preview=local'); await shop.evaluate(()=>{go('detail','denim');openSheet();}); };
 await admin.goto('http://127.0.0.1:3000/admin.html');
 // Start from an unreviewed fixture to exercise the author/reviewer workflow.
 await admin.evaluate(()=>localStorage.setItem(FitStore.KEY,JSON.stringify(FitStore.initial({demo:false})))); await admin.reload();
@@ -57,7 +57,7 @@ await admin.setViewportSize({width:1440,height:1000});
 await admin.locator('[data-product=skirt]').click();
 await admin.locator('[data-path="parts.thigh.enabled"]').check();
 await admin.locator('[aria-label="허벅지 S"]').fill('30');await admin.locator('[aria-label="허벅지 M"]').fill('32');await admin.locator('[aria-label="허벅지 가중치"]').fill('100');await admin.locator('#submit').click();await admin.locator('[data-role=reviewer]').click();await admin.locator('#approve').click();
-await shop.goto('http://127.0.0.1:3000/a.html');await shop.evaluate(()=>{go('detail','skirt');openSheet();});await shop.locator('#fit-entry').click();assert.equal(await shop.locator('#fit-waist').count(),0);await shop.locator('#fit-thigh').fill('31.9');await shop.getByRole('button',{name:'추천 사이즈 확인하기'}).click();assert.ok((await shop.locator('.fit-result').innerText()).includes('추천 사이즈 S'));
+await shop.goto('http://127.0.0.1:3000/a.html?preview=local');await shop.evaluate(()=>{go('detail','skirt');openSheet();});await shop.locator('#fit-entry').click();assert.equal(await shop.locator('#fit-waist').count(),0);await shop.locator('#fit-thigh').fill('31.9');await shop.getByRole('button',{name:'추천 사이즈 확인하기'}).click();assert.ok((await shop.locator('.fit-result').innerText()).includes('추천 사이즈 S'));
 await shop.getByRole('button',{name:'실측값 다시 입력하기'}).click();await shop.locator('#fit-thigh').fill('100');await shop.getByRole('button',{name:'추천 사이즈 확인하기'}).click();assert.ok((await shop.locator('.fit-result').innerText()).includes('추천할 수 있는 사이즈가 없어요'));
 // Stored text is rendered as text, never markup.
 await admin.locator('[data-role=author]').click();await admin.locator('[data-path="parts.thigh.guide"]').fill('<img src=x onerror=alert(1)>');await admin.locator('#submit').click();await admin.locator('[data-role=reviewer]').click();await admin.locator('#approve').click();await shop.waitForSelector('#fit-entry');await shop.locator('#fit-entry').click();assert.equal(await shop.locator('#fit-guide-thigh img').count(),0);

@@ -64,11 +64,14 @@
     if ((d.start && !Number.isFinite(Date.parse(d.start))) || (d.end && !Number.isFinite(Date.parse(d.end))) || (d.start && d.end && Date.parse(d.end) < Date.parse(d.start))) errors.push('노출 기간을 확인해주세요');
     return [...new Set(errors)];
   }
-  function published(id, now = Date.now()) {
-    const p = PRODUCTS.find(p => p.id === id), d = load().records[id]?.approved;
+  function eligible(id, d, now) {
+    const p = PRODUCTS.find(p => p.id === id);
     if (!d || validate(d, p).length || (d.start && now < Date.parse(d.start)) || (d.end && now > Date.parse(d.end))) return null;
     return d;
   }
+  function published(id, now = Date.now()) { return eligible(id, load().records[id]?.approved, now); }
+  // Public demos do not read or write a visitor's operational browser storage.
+  function demoPublished(id, now = Date.now()) { return eligible(id, initial().records[id]?.approved, now); }
   const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  window.FitStore = { KEY, parts, clone, initial, load, save, validate, normalized, published, escape, reset() { localStorage.setItem(KEY, JSON.stringify(initial())); } };
+  window.FitStore = { KEY, parts, clone, initial, load, save, validate, normalized, published, demoPublished, escape, reset() { localStorage.setItem(KEY, JSON.stringify(initial())); } };
 })();

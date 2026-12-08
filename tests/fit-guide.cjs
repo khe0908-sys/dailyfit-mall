@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
       await page.evaluate(()=>{go('detail','denim');openSheet();});
       // A first-time visitor can use the published demo without opening admin.
       assert.equal(await page.locator('#fit-entry').count(),1);
-      assert.equal(await page.evaluate(()=>FitStore.published('denim').source),'demo');
+      assert.equal(await page.evaluate(()=>FitStore.demoPublished('denim').source),'demo');
       await page.waitForFunction(()=>dailyfitEvents.some(e=>e.event==='size_recommend_view'));
       await page.evaluate(()=>{render();render();});
       await page.locator('#fit-entry').click();
