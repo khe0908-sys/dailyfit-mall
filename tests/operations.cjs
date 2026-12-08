@@ -8,7 +8,8 @@ const admin = await context.newPage(), shop = await context.newPage();
 const errors=[]; for (const p of [admin,shop]) p.on('pageerror',e=>errors.push(e.message));
 const goShop = async () => { await shop.goto('http://127.0.0.1:3000/a.html'); await shop.evaluate(()=>{go('detail','denim');openSheet();}); };
 await admin.goto('http://127.0.0.1:3000/admin.html');
-await admin.evaluate(()=>localStorage.removeItem(FitStore.KEY)); await admin.reload();
+// Start from an unreviewed fixture to exercise the author/reviewer workflow.
+await admin.evaluate(()=>localStorage.setItem(FitStore.KEY,JSON.stringify(FitStore.initial({demo:false})))); await admin.reload();
 assert.equal(await admin.locator('#submit').isDisabled(),true);
 assert.equal(await admin.evaluate(()=>FitStore.load().records.denim.status),'검수 대기');
 assert.equal(await admin.evaluate(()=>FitStore.load().records.tee.status),'검수 완료');

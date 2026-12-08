@@ -9,14 +9,9 @@ const assert = require('node:assert/strict');
       page.on('pageerror',error=>errors.push(error.message));
       await page.goto('http://127.0.0.1:3000/a.html');
       await page.evaluate(()=>{go('detail','denim');openSheet();});
-      assert.equal(await page.locator('#fit-entry').count(),0);
-      assert.equal(await page.evaluate(()=>dailyfitEvents.length),0);
-      // Approved fixture is confined to this isolated test context.
-      await page.evaluate(()=>{
-        const db=FitStore.load(),r=db.records.denim;
-        r.draft.waistMode='circumference';r.approved=FitStore.clone(r.draft);
-        FitStore.save(db);refreshApproval();
-      });
+      // A first-time visitor can use the published demo without opening admin.
+      assert.equal(await page.locator('#fit-entry').count(),1);
+      assert.equal(await page.evaluate(()=>FitStore.published('denim').source),'demo');
       await page.waitForFunction(()=>dailyfitEvents.some(e=>e.event==='size_recommend_view'));
       await page.evaluate(()=>{render();render();});
       await page.locator('#fit-entry').click();

@@ -8,15 +8,19 @@
   ];
   const clone = v => JSON.parse(JSON.stringify(v));
   const number = v => String(v).trim() !== '' && Number.isFinite(Number(v));
-  function initial() {
-    return { version: 1, revision: 0, records: Object.fromEntries(PRODUCTS.map(p => {
+  // Published demo defaults use the PRD's example measurements, not real sales data.
+  // demo:false is useful for testing the unreviewed author/reviewer workflow.
+  function initial({ demo = true } = {}) {
+    return { version: 1, demoDefaultsVersion: 1, revision: 0, records: Object.fromEntries(PRODUCTS.map(p => {
       const denim = p.id === 'denim';
       const draft = { productNumber: p.id, name: p.name, waistMode: denim ? 'unknown' : 'flat', start: '', end: '', similar: 0.2, rejectMultiplier: 2,
         parts: Object.fromEntries(parts.map(f => [f.key, { enabled: denim && f.key !== 'hip', weight: f.key === 'waist' ? 65 : f.key === 'thigh' ? 35 : 0, tolerance: f.key === 'thigh' ? 1.5 : 2, guide: f.guide,
           values: Object.fromEntries(p.sizes.map(s => [s.size, denim && f.key !== 'hip' ? p.measure.rows[s.size][f.key === 'waist' ? 0 : 1] : ''])) }])) };
-      const verified = !!p.measure && !denim;
-      return [p.id, { status: denim ? '검수 대기' : verified ? '검수 완료' : '미입력', draft,
-        approved: verified ? { ...clone(draft), approvedAt: null } : null, originalMeasure: clone(p.measure), reason: '', history: [] }];
+      const demoDenim = demo && denim;
+      if (demoDenim) draft.waistMode = 'circumference';
+      const verified = demoDenim || (!!p.measure && !denim);
+      return [p.id, { status: verified ? '검수 완료' : denim ? '검수 대기' : '미입력', draft,
+        approved: verified ? { ...clone(draft), approvedAt: null, ...(demoDenim ? { source: 'demo' } : {}) } : null, originalMeasure: clone(p.measure), reason: '', history: [] }];
     })) };
   }
   function load() {
@@ -24,6 +28,14 @@
     if (!raw) { const db = initial(); localStorage.setItem(KEY, JSON.stringify(db)); return db; }
     const db = JSON.parse(raw);
     if (db.version !== 1 || !db.records || PRODUCTS.some(p => !db.records[p.id])) throw new Error('저장 데이터 형식을 확인해주세요. 데이터 초기화로 복구할 수 있습니다.');
+    if (!db.demoDefaultsVersion) {
+      // Upgrade only the old untouched denim seed. Preserve edits, approvals and history.
+      const previous = initial({ demo: false }).records.denim;
+      if (JSON.stringify(db.records.denim) === JSON.stringify(previous)) db.records.denim = initial().records.denim;
+      db.demoDefaultsVersion = 1;
+      db.revision++;
+      localStorage.setItem(KEY, JSON.stringify(db));
+    }
     return db;
   }
   function save(db) {
